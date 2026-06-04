@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K-드라마 제목 맞추기 (K-Drama Quiz Cinema)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts for cinematic look -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+KR:wght@300;400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at center, #1b0e24 0%, #07030a 100%);
+            overflow-x: hidden;
+        }
+        .font-cinema {
+            font-family: 'Cinzel', serif;
+        }
+        /* Neon neon borders and screens */
+        .neon-gold {
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.4), inset 0 0 5px rgba(245, 158, 11, 0.2);
+            border: 1px solid rgba(245, 158, 11, 0.5);
+        }
+        .neon-red {
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4), inset 0 0 5px rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+        }
+        .neon-purple {
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.3), inset 0 0 10px rgba(139, 92, 246, 0.15);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+        }
+        /* Screen flip animations */
+        .clue-card {
+            perspective: 1000px;
+        }
+        .clue-card-inner {
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        .clue-card.flipped .clue-card-inner {
+            transform: rotateY(180deg);
+        }
+        .clue-card-front, .clue-card-back {
+            backface-visibility: hidden;
+        }
+        .clue-card-back {
+            transform: rotateY(180deg);
+        }
+        /* Confetti overlay */
+        #confetti-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 99;
+        }
+        /* Sound wave pulse */
+        @keyframes pulse-wave {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(1.5); opacity: 0; }
+        }
+        .sound-pulse {
+            animation: pulse-wave 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-100 flex flex-col justify-between">
+
+    <!-- Header -->
+    <header class="w-full py-4 px-6 bg-slate-950/80 backdrop-blur-md border-b border-rose-950/40 flex justify-between items-center z-10">
+        <div class="flex items-center space-x-3">
+            <span class="text-3xl animate-pulse">🎬</span>
+            <div>
+                <h1 class="text-xl md:text-2xl font-black font-cinema tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-amber-400 to-yellow-400">
+                    K-DRAMA QUIZ CINEMA
+                </h1>
+                <p class="text-[10px] text-rose-400 tracking-wider font-semibold">인공지능과 함께하는 K-드라마 퀴즈 극장</p>
+            </div>
+        </div>
+        <div class="flex items-center space-x-2 md:space-x-3">
+            <!-- Game Mode Status Badge -->
+            <span id="ai-mode-status" class="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20">
+                <span class="w-2 h-2 mr-1.5 rounded-full bg-purple-400 animate-ping"></span>
+                AI 무한 엔진 가동중
+            </span>
+            <button id="sound-toggle-btn" class="w-10 h-10 rounded-full bg-slate-900 border border-slate-800 hover:bg-slate-800 transition flex items-center justify-center text-amber-400" title="음악 토글">
+                <i class="fas fa-volume-up"></i>
+            </button>
+            <button id="rules-btn" class="w-10 h-10 rounded-full bg-slate-900 border border-slate-800 hover:bg-slate-800 transition flex items-center justify-center text-rose-400" title="퀴즈 설명">
+                <i class="fas fa-film"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        
+        <!-- Left Side: Interactive Screen & Clue Theater (Takes 7 columns) -->
+        <section class="lg:col-span-7 bg-slate-950/60 rounded-3xl border border-rose-950/30 p-6 flex flex-col justify-between relative overflow-hidden backdrop-blur-md shadow-2xl min-h-[500px]">
+            <!-- Theater Spotlight decoration -->
+            <div class="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-amber-500/5 to-transparent pointer-events-none"></div>
+            
+            <!-- Quiz Progress Panel -->
+            <div class="flex justify-between items-center mb-6 z-10">
+                <div class="flex items-center space-x-2">
+                    <span id="difficulty-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                        난이도: 보통
+                    </span>
+                    <span id="mode-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20">
+                        로컬 엄선 모드
+                    </span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span id="question-index" class="text-xs font-bold text-slate-400 uppercase tracking-widest bg-slate-900 px-3 py-1 rounded-full border border-slate-800">
+                        ROUND 1 / 10
+                    </span>
+                </div>
+            </div>
+
+            <!-- The Cinematic Screen (The interactive clue showcase) -->
+            <div class="flex-1 flex flex-col justify-center items-center py-6 text-center z-10 relative">
+                
+                <!-- Stage 1: Active Main Screen Card -->
+                <div id="cinema-screen" class="w-full max-w-md bg-[#100718] rounded-2xl border border-purple-900/30 p-6 flex flex-col items-center justify-center min-h-[220px] transition-all duration-500 hover:shadow-[0_0_25px_rgba(139,92,246,0.15)] relative">
+                    <!-- Screen Overlay -->
+                    <div class="absolute inset-0 bg-[linear-gradient(rgba(18,10,36,0)_95%,rgba(139,92,246,0.05)_100%)] pointer-events-none rounded-2xl"></div>
+                    
+                    <!-- Loading state for AI Quiz Generation -->
+                    <div id="ai-loading" class="hidden flex flex-col items-center space-y-4">
+                        <div class="relative w-16 h-16">
+                            <div class="absolute inset-0 rounded-full border-4 border-purple-500/20 border-t-purple-500 animate-spin"></div>
+                            <div class="absolute inset-2 rounded-full border-4 border-amber-500/10 border-t-amber-500 animate-spin" style="animation-duration: 1.5s;"></div>
+                        </div>
+                        <p class="text-sm text-purple-300 font-medium tracking-wider animate-pulse">Gemini 인공지능이 새로운 드라마 퀴즈를 집필하고 있습니다...</p>
+                    </div>
+
+                    <!-- Clue Visual Display -->
+                    <div id="clue-display-wrapper" class="w-full flex flex-col items-center space-y-4">
+                        <div class="text-rose-500 font-bold text-[11px] uppercase tracking-widest bg-rose-500/10 px-2.5 py-1 rounded">ACTIVE CLUE SCREEN</div>
+                        
+                        <!-- Initial Consonants (Always visible) -->
+                        <div class="flex flex-col items-center space-y-1">
+                            <span class="text-xs text-slate-400">초성 가이드</span>
+                            <div id="screen-initials" class="text-3xl md:text-4xl font-black font-cinema text-amber-300 tracking-wider drop-shadow-[0_0_10px_rgba(245,158,11,0.3)]">
+                                ㅇㅈㅇ ㄱㅇ
+                            </div>
+                        </div>
+
+                        <!-- Dynamic Visual Clue Content (changes based on selected hint tab) -->
+                        <div id="active-clue-box" class="w-full bg-[#180d24] border border-purple-950 rounded-xl p-4 min-h-[90px] flex items-center justify-center">
+                            <p id="clue-content" class="text-slate-300 font-medium text-sm leading-relaxed">
+                                이모지 힌트를 눌러 시작해 보세요!
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Speech / TTS Trigger overlaying the screen -->
+                <div id="tts-audio-trigger" class="hidden mt-4 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 px-4 py-2.5 rounded-full cursor-pointer transition flex items-center space-x-2 text-xs text-purple-200">
+                    <span class="relative flex h-3 w-3">
+                        <span class="sound-pulse absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-purple-500"></span>
+                    </span>
+                    <span id="tts-text">대표 줄거리를 스페셜 오디오 성우 목소리로 듣기</span>
+                    <i class="fas fa-volume-up ml-1 text-purple-400"></i>
+                </div>
+            </div>
+
+            <!-- Clue Selector Triggers (Like a cinema menu) -->
+            <div class="grid grid-cols-4 gap-2 md:gap-3 mt-4">
+                <button id="clue-consonant-btn" class="bg-[#120a1a] hover:bg-purple-950/40 border border-purple-900/30 hover:border-purple-500/40 text-purple-300 font-bold p-2.5 rounded-xl transition text-xs flex flex-col items-center space-y-1">
+                    <span class="text-base">🔤</span>
+                    <span class="text-[10px] md:text-xs">초성</span>
+                </button>
+                <button id="clue-emoji-btn" class="bg-[#120a1a] hover:bg-purple-950/40 border border-purple-900/30 hover:border-purple-500/40 text-amber-300 font-bold p-2.5 rounded-xl transition text-xs flex flex-col items-center space-y-1">
+                    <span class="text-base">🦑</span>
+                    <span class="text-[10px] md:text-xs">이모지</span>
+                </button>
+                <button id="clue-actors-btn" class="bg-[#120a1a] hover:bg-purple-950/40 border border-purple-900/30 hover:border-purple-500/40 text-red-300 font-bold p-2.5 rounded-xl transition text-xs flex flex-col items-center space-y-1">
+                    <span class="text-base">👥</span>
+                    <span class="text-[10px] md:text-xs">출연진</span>
+                </button>
+                <button id="clue-plot-btn" class="bg-[#120a1a] hover:bg-purple-950/40 border border-purple-900/30 hover:border-purple-500/40 text-emerald-300 font-bold p-2.5 rounded-xl transition text-xs flex flex-col items-center space-y-1">
+                    <span class="text-base">🎬</span>
+                    <span class="text-[10px] md:text-xs">줄거리</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Right Side: Guess Terminal & Score panel (Takes 5 columns) -->
+        <section class="lg:col-span-5 flex flex-col space-y-6">
+            
+            <!-- Cinema Status & Game Settings Panel -->
+            <div class="bg-slate-950/40 rounded-3xl border border-rose-950/20 p-5 flex flex-col space-y-4">
+                <span class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center">
+                    <i class="fas fa-sliders-h mr-1.5 text-rose-500"></i> 환경 설정 및 게임 모드
+                </span>
+                
+                <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-900">
+                    <button id="set-local-btn" class="py-2.5 px-3 rounded-xl font-bold text-xs transition-all bg-rose-700 text-white shadow-md flex items-center justify-center space-x-1">
+                        <span>엄선 명작 15선</span>
+                    </button>
+                    <button id="set-ai-btn" class="py-2.5 px-3 rounded-xl font-bold text-xs transition-all text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1">
+                        <span>🤖 AI 무한 모드</span>
+                    </button>
+                </div>
+
+                <!-- API Key Config (Optional, but beautifully integrated for unlimited AI) -->
+                <div id="api-key-container" class="hidden bg-[#0d0512] rounded-xl p-3 border border-purple-900/20 transition-all">
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="api-key-input" class="text-[10px] font-bold text-slate-400">Gemini API 키 (빈 칸일 경우 공용 키 자동 연동)</label>
+                        <a href="https://aistudio.google.com/" target="_blank" class="text-[9px] text-purple-400 hover:underline">발급처</a>
+                    </div>
+                    <input type="password" id="api-key-input" placeholder="AI 무한 모드가 매끄럽지 않다면 개인 키를 입력하세요" 
+                           class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 outline-none focus:border-purple-500">
+                </div>
+            </div>
+
+            <!-- Scoreboard & Heart Counter -->
+            <div class="bg-gradient-to-br from-[#12051e] to-[#0d0515] rounded-3xl border border-purple-950/40 p-5">
+                <div class="grid grid-cols-3 gap-3 text-center">
+                    <div class="bg-slate-950/60 p-3 rounded-2xl border border-slate-900">
+                        <p class="text-[10px] text-slate-400 uppercase font-semibold">현재 스코어</p>
+                        <p id="player-score" class="text-xl font-black text-amber-400 font-cinema mt-0.5">0 pts</p>
+                    </div>
+                    <div class="bg-slate-950/60 p-3 rounded-2xl border border-slate-900">
+                        <p class="text-[10px] text-slate-400 uppercase font-semibold">최고 연승</p>
+                        <p id="player-streak" class="text-xl font-black text-emerald-400 font-cinema mt-0.5">0 콤보</p>
+                    </div>
+                    <div class="bg-slate-950/60 p-3 rounded-2xl border border-slate-900">
+                        <p class="text-[10px] text-rose-400 uppercase font-semibold">팝콘(목숨)</p>
+                        <p id="player-lives" class="text-xl font-black text-rose-500 font-cinema mt-0.5">🍿 🍿 🍿</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Guess Input Terminal & Search Suggestion dropdown -->
+            <div class="bg-gradient-to-br from-[#180a24] to-[#08020d] rounded-3xl border border-rose-950/30 p-6 shadow-2xl flex-1 flex flex-col justify-between relative">
+                <div>
+                    <label for="guess-input" class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                        드라마 제목 입력
+                    </label>
+                    <div class="relative">
+                        <input type="text" id="guess-input" autocomplete="off" placeholder="예: 오징어 게임" 
+                            class="w-full bg-slate-950 border-2 border-slate-900 focus:border-rose-700 rounded-2xl py-4 px-5 text-lg font-bold tracking-wider text-white outline-none transition placeholder-slate-600 focus:shadow-[0_0_15px_rgba(239,68,68,0.2)]">
+                        <button id="guess-submit-btn" class="absolute right-2.5 top-2.5 bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-black px-6 py-2 rounded-xl transition shadow-lg flex items-center space-x-1">
+                            <span>제출</span>
+                            <i class="fas fa-ticket-alt"></i>
+                        </button>
+                        
+                        <!-- Auto-Complete Predictive Search Results Box -->
+                        <div id="autocomplete-box" class="hidden absolute left-0 right-0 top-16 bg-[#160d21] border border-purple-900/60 rounded-xl mt-1 max-h-48 overflow-y-auto z-30 shadow-2xl">
+                            <!-- Populated via Javascript -->
+                        </div>
+                    </div>
+
+                    <!-- Input Validation Alert message area -->
+                    <div id="terminal-feedback" class="mt-3 px-2 text-xs text-slate-400 transition-all flex items-start space-x-2 min-h-[20px]">
+                        <i class="fas fa-info-circle mt-0.5 text-rose-400"></i>
+                        <span id="feedback-text">띄어쓰기나 대소문자가 조금 틀려도 똑똑하게 채점합니다!</span>
+                    </div>
+                </div>
+
+                <!-- Bypass / Hint Cost / Reveal Actions -->
+                <div class="grid grid-cols-2 gap-3 mt-6">
+                    <button id="skip-round-btn" class="bg-slate-900 hover:bg-rose-950/30 border border-slate-800 hover:border-rose-900 text-slate-400 hover:text-rose-400 font-bold py-3 px-4 rounded-2xl transition flex items-center justify-center space-x-2">
+                        <i class="fas fa-step-forward"></i>
+                        <span>포기 및 스킵</span>
+                    </button>
+                    <button id="restart-game-btn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold py-3 px-4 rounded-2xl transition flex items-center justify-center space-x-2">
+                        <i class="fas fa-redo"></i>
+                        <span>새 게임 시작</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full py-4 text-center text-[10px] text-slate-600 border-t border-slate-950 bg-slate-950/90 tracking-wider">
+        <p>© 2026 K-Drama Guessing Game. Powered by Gemini Core Studio. 극장에서 즐겁게 맞추어 보세요!</p>
+    </footer>
+
+    <!-- Modal: Cinematic Rules Overlay -->
+    <div id="rules-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="bg-slate-950 border border-rose-950/60 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative animate-fade">
+            <button id="close-rules-btn" class="absolute top-4 right-4 text-slate-400 hover:text-white transition text-lg">
+                <i class="fas fa-times"></i>
+            </button>
+            <h3 class="text-xl font-cinema font-black text-amber-400 mb-4 flex items-center">
+                <span class="mr-2">🎟️</span> K-드라마 극장 이용 안내
+            </h3>
+            <div class="text-xs text-slate-300 space-y-3 leading-relaxed">
+                <p>
+                    **K-드라마 제목 맞추기** 극장에 오신 것을 환영합니다! 이 게임은 대표 힌트를 사용해 제시된 한국 드라마를 맞추는 지능형 퀴즈 게임입니다.
+                </p>
+                <div class="bg-[#12071a] p-4 rounded-xl space-y-2 border border-purple-950 font-sans">
+                    <p><strong class="text-amber-400">1. 초성 / 이모지 / 출연진 힌트:</strong><br>드라마 자음 초성, 연상 이모지 모음, 주연 명품 캐스팅 배우들을 보며 머리를 굴려보세요.</p>
+                    <p><strong class="text-emerald-400">2. 줄거리 오디오 힌트 (TTS):</strong><br>버튼을 누르면 드라마 줄거리 요약을 전율 넘치는 인공지능 명품 성우 보이스로 생생히 낭청할 수 있습니다.</p>
+                    <p><strong class="text-purple-400">3. AI 무한 생성 모드:</strong><br>엄선된 한국 드라마 15선 퀴즈 외에도 AI 무한 모드로 설정하면 Gemini가 세상의 모든 유명 K-드라마 데이터베이스를 토대로 매번 새롭고 독특한 문제를 실시간 조판해 제공합니다!</p>
+                </div>
+                <p>
+                    💡 **스마트 정답 처리:** 띄어쓰기가 미세하게 불규칙하거나 사소한 타이핑 실수도 내부 채점 엔진이 합리적으로 판단해 관대하게 정답으로 수용합니다.
+                </p>
+            </div>
+            <button id="confirm-rules-btn" class="mt-6 w-full bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-bold py-3 rounded-2xl transition shadow-lg">
+                상영 시작하기 (티켓 구매 완료)
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal: Round Correct Success & Poster Generation Stage -->
+    <div id="success-modal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="bg-gradient-to-b from-[#1b0a24] to-[#07030a] border border-amber-500/40 rounded-3xl max-w-md w-full p-6 shadow-[0_0_50px_rgba(245,158,11,0.25)] text-center relative">
+            <span class="text-5xl block mb-3">🎉</span>
+            <h3 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-amber-300 to-orange-400 mb-1">
+                정답입니다!
+            </h3>
+            <p id="correct-answer-reveal" class="text-xl font-bold text-white mb-4">
+                [ 오징어 게임 ]
+            </p>
+            
+            <!-- Dynamic Poster Generation Section -->
+            <div class="bg-slate-950 rounded-2xl p-4 border border-purple-900/30 mb-5 relative min-h-[160px] flex flex-col justify-center items-center">
+                <div id="poster-display" class="w-full flex flex-col items-center">
+                    <p class="text-[10px] text-slate-400 mb-2 uppercase">AI 시네마 아트워크</p>
+                    
+                    <!-- Poster placeholder before creation -->
+                    <div id="poster-pre-create" class="flex flex-col items-center py-4">
+                        <i class="fas fa-magic text-3xl text-purple-400 mb-2 animate-bounce"></i>
+                        <p class="text-xs text-slate-300">정답 맞추기 성공 기념으로</p>
+                        <p class="text-[11px] text-purple-400 font-bold">Imagen 4.0 전용 영화 포스터를 그릴 수 있습니다!</p>
+                        <button id="create-poster-btn" class="mt-3 bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs px-4 py-2 rounded-lg transition-all shadow-md">
+                            🎨 AI 영화 포스터 제작하기
+                        </button>
+                    </div>
+
+                    <!-- Loader for image production -->
+                    <div id="poster-loader" class="hidden flex flex-col items-center py-6">
+                        <div class="w-10 h-10 border-4 border-amber-500/10 border-t-amber-500 rounded-full animate-spin"></div>
+                        <p class="text-xs text-amber-400 font-bold mt-3 animate-pulse">아트워크 포스터를 도화지에 출력하고 있습니다...</p>
+                    </div>
+
+                    <!-- Finished Artwork Image rendering container -->
+                    <div id="poster-rendered-container" class="hidden w-full flex flex-col items-center">
+                        <img id="poster-img" src="" class="max-h-60 rounded-lg shadow-xl border border-slate-800 object-cover" alt="K-드라마 아트 포스터">
+                        <p class="text-[10px] text-emerald-400 mt-2"><i class="fas fa-check-circle"></i> Imagen 4.0으로 정교하게 제작된 독창적 포스터</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col space-y-2">
+                <button id="next-round-btn" class="w-full bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-black py-3 rounded-2xl transition shadow-lg">
+                    다음 라운드로 가기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confetti component layer -->
+    <div id="confetti-container"></div>
+
+    <script>
+        // Comprehensive curation database of famous K-Dramas from 2000 to Present for offline robust play
+        const LOCAL_DRAMA_DB = [
+            {
+                title: "가을동화",
+                initials: "ㄱㅇㄷㅎ",
+                emojis: "🍂 🍁 🖼️ 💔 🏥",
+                actors: "송승헌, 송혜교, 원빈, 한채영",
+                plot: "어릴 적 불의의 사고로 산부인과에서 운명이 뒤바뀐 채 서로 다른 환경에서 자란 두 남녀가 성인이 되어 재회하며 애틋하고도 가슴 저린 사랑을 그리는 정통 멜로드라마입니다."
+            },
+            {
+                title: "겨울연가",
+                initials: "ㄱㅇㅇㄱ",
+                emojis: "❄️ 🧣 ☃️ 👓 🚲",
+                actors: "배용준, 최지우, 박용하, 박솔미",
+                plot: "고등학교 시절 풋풋했던 첫사랑을 갑작스러운 사고로 잃어버린 여주인공 앞에, 죽은 첫사랑과 똑같이 닮은 미스터리한 남자가 나타나며 운명적인 사랑이 재점화되는 이야기입니다."
+            },
+            {
+                title: "야인시대",
+                initials: "ㅇㅇㅅㄷ",
+                emojis: "👊 🎩 🇰🇷 🕰️ ⚔️",
+                actors: "안재모, 김영철, 이창훈, 허영란",
+                plot: "일제강점기의 암흑기부터 해방 공간의 격동기까지 거친 바람을 정면으로 헤쳐나갔던 전설적인 주먹 김두한의 파란만장한 협객 일대기를 그린 대하 역사 드라마입니다."
+            },
+            {
+                title: "올인",
+                initials: "ㅇㅇ",
+                emojis: "🃏 🎰 🔫 💵 🚁",
+                actors: "이병헌, 송혜교, 지성, 박솔미",
+                plot: "고아 출신의 거친 남자가 카지노와 승부의 세계에 발을 들이며, 운명적인 여인과 재회하고 거대한 권력에 도전하는 파란만장한 복수와 사랑의 서사시입니다."
+            },
+            {
+                title: "대장금",
+                initials: "ㄷㅈㄱ",
+                emojis: "🍲 🩺 👑 🇰🇷 🏔️",
+                actors: "이영애, 지진희, 임호, 홍리나",
+                plot: "조선 왕조 중종 시기, 온갖 모함과 천민이라는 신분의 벽을 극복하고 수라간 궁녀에서 조선 최초의 독보적인 여성 어의가 된 의녀 장금의 눈물겨운 성공 드라마입니다."
+            },
+            {
+                title: "천국의 계단",
+                initials: "ㅊㄱㅇ ㄱㄷ",
+                emojis: "🎡 🎠 🎹 😭 🖼️",
+                actors: "권상우, 최지우, 신현준, 김태희",
+                plot: "가혹한 시련과 악의적인 모함 속에서도 영원히 변하지 않는 고결한 첫사랑의 약속을 완성해 나가는 청춘들의 비극적이고도 눈물겨운 낭만 사랑 이야기입니다."
+            },
+            {
+                title: "다모",
+                initials: "ㄷㅁ",
+                emojis: "🗡️ 🎋 💔 👑 🐎",
+                actors: "하지원, 이서진, 김민준, 권오중",
+                plot: "조선의 특수 여성 형사 다모 채옥이 역모 세력을 추적하는 과정에서, 서로의 가슴속에 칼끝을 겨눌 수밖에 없었던 오누이와 정인 간의 비극적 사랑을 다룬 사극입니다."
+            },
+            {
+                title: "파리의 연인",
+                initials: "ㅍㄹㅇ ㅇㅇ",
+                emojis: "🗼 👔 🎹 🩰 🏰",
+                actors: "박신양, 김정은, 이동건, 김서형",
+                plot: "프랑스 파리를 배경으로 까칠한 성격의 재벌 2세 사장과 평범하고 발랄한 고학생 주인공이 우연히 얽혀 시작된 가짜 약혼이 진짜 사랑으로 물들어가는 신데렐라 로맨스입니다."
+            },
+            {
+                title: "미안하다 사랑한다",
+                initials: "ㅁㅇㅎㄷ ㅅㄹㅎㄷ",
+                emojis: "🧣 🏍️ 🇦🇺 💔 🗑️",
+                actors: "소지섭, 임수정, 정경호, 서지영",
+                plot: "어린 시절 입양 후 버림받고 호주의 거리를 방황하던 거친 청년이, 비극적인 시한부 선고를 받고 한국에 돌아와 처절한 복수와 생애 마지막 지독한 사랑을 펼치는 드라마입니다."
+            },
+            {
+                title: "내 이름은 김삼순",
+                initials: "ㄴ ㅇㄹㅇ ㄱㅅㅅ",
+                emojis: "🍰 🐷 💔 💼 🏔️",
+                actors: "김선아, 현빈, 정려원, 다니엘 헤니",
+                plot: "외모 콤플렉스와 서른이라는 나이, 그리고 실연의 상처를 지닌 씩씩한 파티시에가 냉정하고 오만한 프렌치 레스토랑 연하남 사장과 얽히며 사랑을 회복하는 유쾌한 코미디입니다."
+            },
+            {
+                title: "궁",
+                initials: "ㄱ",
+                emojis: "👑 🏫 🧸 🍵 💍",
+                actors: "윤은혜, 주지훈, 송지효, 김정훈",
+                plot: "대한민국에 황실이 여전히 살아 숨 쉰다는 흥미로운 가상의 입헌군주제 속에서, 평범하고 명랑한 여고생이 정략결혼 계약에 따라 냉미남 황태자와 부부가 되며 겪는 성장기입니다."
+            },
+            {
+                title: "환상의 커플",
+                initials: "ㅎㅅㅇ ㅋㅍ",
+                emojis: "🍜 🐱 🏠 🧼 🌂",
+                actors: "한예슬, 오지호, 김성민, 박한별",
+                plot: "도도하고 냉혈한 재벌 사모님이 불의의 사고로 기억상실증에 걸린 후, 사기꾼 기질이 다분한 동네 설비업자 집에 가사도우미로 정착하며 자장면과 함께 피워내는 유쾌한 사랑입니다."
+            },
+            {
+                title: "커피프린스 1호점",
+                initials: "ㅋㅍㅍㄹㅅ 1ㅎㅈ",
+                emojis: "☕ 👦 🌿 🎨 🍰",
+                actors: "공유, 윤은혜, 이선균, 채정안",
+                plot: "가족의 생계를 위해 선머슴처럼 머리를 자르고 남장여자로 커피전문점에 위장 취업한 여주인공과, 동성애자로 오해받으면서도 그녀에게 심장이 끌려 방황하는 까칠남의 싱그러운 로맨스입니다."
+            },
+            {
+                title: "태왕사신기",
+                initials: "ㅌㅇㅅㅅㄱ",
+                emojis: "🏹 🐎 ⚔️ 👑 🦅",
+                actors: "배용준, 문소리, 이지아, 윤태영",
+                plot: "고구려 광개토대왕 담덕의 웅장한 천하 제패 야망과 사신들의 신비로운 고대 신화를 현대적 특수효과와 판타지적 상상력으로 버무려 연출해낸 대작 대서사시입니다."
+            },
+            {
+                title: "꽃보다 남자",
+                initials: "ㄲㅂㄷ ㄴㅈ",
+                emojis: "🌹 🏎️ 🏫 🛩️ 🎻",
+                actors: "이민호, 구혜선, 김현중, 임주환",
+                plot: "대한민국 1%의 초호화 귀족 자제들만 다닌다는 사립 고등학교에 우연히 입학한 씩씩한 세탁소집 서민 여고생이, 학교를 지배하는 미남 F4와 정면 충돌하며 벌어지는 사랑 이야기입니다."
+            },
+            {
+                title: "아이리스",
+                initials: "ㅇㅇㄹㅅ",
+                emojis: "🔫 🕵️‍♂️ ❄️ 🏙️ 💣",
+                actors: "이병헌, 김태희, 정준호, 김소연",
+                plot: "국가안전국 특수요원들의 긴박한 첩보 전선과 그 이면에 감춰진 냉혹한 배신, 그리고 전 세계의 평화를 위협하는 거대한 비밀 군사 조직을 상대로 처절하게 벌이는 액션극입니다."
+            },
+            {
+                title: "선덕여왕",
+                initials: "ㅅㄷㅇㅇ",
+                emojis: "👑 ⚔️ 🏜️ 🌙 🏹",
+                actors: "이요원, 고현정, 엄태웅, 김남길",
+                plot: "신라 왕국의 분열을 막고 최초로 왕의 자리에 오른 선덕여왕의 험난한 일대기와, 미모와 가공할 권력으로 조정 전체를 쥐락펴락하던 절대적인 여걸 미실과의 정치적 대결입니다."
+            },
+            {
+                title: "시크릿 가든",
+                initials: "ㅅㅋㄹ ㄱㄷ",
+                emojis: "☕ 🌲 🔄 🧥 🛒",
+                actors: "하지원, 현빈, 윤상현, 김사랑",
+                plot: "매일 한계에 맞서며 온몸을 던지는 가난한 여인 스턴트우먼과, 영혼이 비뚤어진 안하무인 재벌 백화점 사장의 몸과 영혼이 신비한 꽃술에 의해 뒤바뀌며 일어나는 판타지 멜로입니다."
+            },
+            {
+                title: "제빵왕 김탁구",
+                initials: "ㅈㅃㅇ ㄱㅌㄱ",
+                emojis: "🍞 🥖 🚲 😭 🌾",
+                actors: "윤시윤, 주원, 유진, 이영아",
+                plot: "가혹한 운명의 소용돌이에 휩쓸려 뒷골목에서 거칠게 자란 한 소년이, 빵을 향한 정직한 열정 하나만으로 온갖 사악한 음모를 격파하며 제빵왕의 자리에 오르는 감동 드라마입니다."
+            },
+            {
+                title: "해를 품은 달",
+                initials: "ㅎㄹ ㅍㅇ ㄷ",
+                emojis: "☀️ 🌙 ⚔️ 😭 🌸",
+                actors: "김수현, 한가인, 정일우, 송재림",
+                plot: "간악한 세력에 의해 기억을 강제로 잃고 무녀로 살아가던 아름다운 전 세자빈과, 슬픈 첫사랑을 가슴에 묻은 채 차갑게 정치를 해온 조선의 가상 젊은 국왕 사이의 애틋한 궁중 로맨스입니다."
+            },
+            {
+                title: "신사의 품격",
+                initials: "ㅅㅅㅇ ㅍㄱ",
+                emojis: "👔 🏎️ 📐 🍷 🧱",
+                actors: "장동건, 김하늘, 김수로, 김민종",
+                plot: "마흔을 넘기고 완벽한 능력을 지녔음에도 철들지 않는 미중년 고등학교 동창 네 남자의 다채로운 네 가지 사랑과, 이들의 끈끈하고 유쾌한 명품 우정을 유쾌하게 그린 드라마입니다."
+            },
+            {
+                title: "너의 목소리가 들려",
+                initials: "ㄴㅇ ㅁㅅㄹㄱ ㄷㄹ",
+                emojis: "⚖️ 🎧 🔎 🏠 ⚖️",
+                actors: "이보영, 이종석, 윤상현, 이다희",
+                plot: "상대의 눈을 보면 마음을 읽는 신비한 초능력 소년이, 과거 살인 사건의 증인이자 자신의 생명을 지켜주었던 속물 국선 전담 변호사를 만나 잔혹한 살인범에 맞서 사투를 벌이는 법정 드라마입니다."
+            },
+            {
+                title: "별에서 온 그대",
+                initials: "ㅂㅇㅅ ㅇ ㄱㄷ",
+                emojis: "👽 🛸 🍗 🍺 🕰️",
+                actors: "전지현, 김수현, 박해진, 유인나",
+                plot: "400년 전 조선 땅에 은밀히 불시착해 차갑게 숨어 살던 까칠한 외계인 주인공이, 안하무인이자 엉뚱한 대한민국 최고 톱스타 천송이를 이웃으로 만나 사랑에 빠지며 벌어지는 판타지 멜로입니다."
+            },
+            {
+                title: "상속자들",
+                initials: "ㅅㅅㅈㄷ",
+                emojis: "🏫 👑 👜 🇺🇸 🏖️",
+                actors: "이민호, 박신혜, 김우빈, 김지원",
+                plot: "대한민국 부와 권력을 상속받은 부유한 고등학교 상류층 아이들의 사랑과 상처, 그리고 이를 뛰어넘기 위해 모든 것을 걸고 앞으로 전진해 나가는 고단한 서민 상속녀와의 청춘 성장 드라마입니다."
+            },
+            {
+                title: "왔다! 장보리",
+                initials: "ㅇㄸ ㅈㅂㄹ",
+                emojis: "👗 ✂️ 👶 😭 🏠",
+                actors: "오연서, 이유리, 김지훈, 오창석",
+                plot: "하루아침에 인생이 뒤바뀐 친딸과 가짜 양딸이 전통 한복 명가의 후계자 자리를 놓고 극렬히 대립하며, 일그러진 욕망의 질주 속에서 진정한 어머니의 자격을 찾아가는 드라마입니다."
+            },
+            {
+                title: "미생",
+                initials: "ㅁㅅ",
+                emojis: "💼 🏢 📋 ☕ 🍜",
+                actors: "임시완, 이성민, 강소라, 변요한",
+                plot: "바둑이 인생의 전부였지만 프로 입단에 완전히 실패한 한 청년이, 냉혹하고 비정한 무역 종합상사 '원인터내셔널'의 계약직 인턴으로 입성해 고군분투하며 눈물을 씻어내는 직장인 서사시입니다."
+            },
+            {
+                title: "피노키오",
+                initials: "ㅍㄴㅋㅇ",
+                emojis: "🎤 📺 🤥 ❄️ 📻",
+                actors: "이종석, 박신혜, 김영광, 이유비",
+                plot: "거짓말을 하면 딸꾹질을 하는 희귀한 증후군을 앓는 여인과, 억울하게 가문이 파탄 난 후 다른 이름으로 숨어 사는 천재 청년이 악의적인 허위 보도에 맞서 진실을 파헤치는 사회부 기자 성장물입니다."
+            },
+            {
+                title: "용팔이",
+                initials: "ㅇㅍㅇ",
+                emojis: "🩺 💵 🏥 🛋️ 🩸",
+                actors: "주원, 김태희, 조현재, 채정안",
+                plot: "아픈 여동생의 신장 투석비를 벌기 위해 조폭들의 비밀 야간 왕진도 마다하지 않던 속물 천재 외과의사가, 병원 VIP실에 강제로 잠들어 있는 상속녀 여주인공을 극적으로 구출하며 벌어지는 복수극입니다."
+            },
+            {
+                title: "응답하라 1988",
+                initials: "ㅇㄷㅎㄹ 1988",
+                emojis: "📞 📺 📼 🏘️ ♟️",
+                actors: "혜리, 류준열, 박보검, 고경표, 이동휘",
+                plot: "1988년 서울 도봉구 쌍문동 골목길 한곳에 옹기종기 모여 사는 다섯 서민 가족들의 이웃 사촌 간의 정과 아련하고 찬란한 청춘들의 첫사랑, 그리고 가족의 위대함을 그린 성장 드라마입니다."
+            },
+            {
+                title: "시그널",
+                initials: "ㅅㄱㄴ",
+                emojis: "📻 🚨 🕰️ 🔎 📂",
+                actors: "이제훈, 김혜수, 조진웅, 장현성",
+                plot: "배터리도 없는 낡은 무전기 한 대를 사이에 두고, 과거의 강력계 형사와 현재의 엘리트 프로파일러가 기적의 교신을 나눠 장기 미제 살인 사건들의 비밀을 속시원히 풀어나가는 수사 서스펜스물입니다."
+            },
+            {
+                title: "태양의 후예",
+                initials: "ㅌㅇㅇ ㅎㅇ",
+                emojis: "☀️ 🪖 🩺 🏥 🚁",
+                actors: "송중기, 송혜교, 진구, 김지원",
+                plot: "지진과 전쟁의 위협이 도사리는 가상의 낯선 땅 우르크라는 극한 환경 속에서, 국경과 직업적 한계를 넘나들며 사랑과 생명의 존엄함을 키워나가는 파병 군인들과 의료봉사단의 감동 휴먼극입니다."
+            },
+            {
+                title: "도깨비",
+                initials: "ㄷㄲㅂ",
+                emojis: "👹 🗡️ 🍁 ❄️ 🕯️",
+                actors: "공유, 김고은, 이동욱, 유인나",
+                plot: "천 년의 세월 동안 가슴에 검이 꽂힌 채 영원한 고통의 삶을 사는 고독한 도깨비와, 그를 소멸시켜 죽음으로 도울 수 있는 유일한 '도깨비 신부' 소녀의 운명적이고도 비장한 판타지 로맨스입니다."
+            },
+            {
+                title: "낭만닥터 김사부",
+                initials: "ㄴㅁㄷㅌ ㄱㅅㅂ",
+                emojis: "🩺 🏥 🌲 🔥 🚨",
+                actors: "한석규, 유연석, 서현진, 양세종",
+                plot: "지방의 초라하고 인력 없는 돌담병원을 배경으로, 신의 손이라 불리는 괴짜 천재 의사 김사부의 참된 가르침 아래 젊은 의사들이 야망을 버리고 진짜 의사로 뼈아프게 성장해 나가는 이야기입니다."
+            },
+            {
+                title: "비밀의 숲",
+                initials: "ㅂㅁㅇ ㅅ",
+                emojis: "⚖️ 👮‍♀️ 🏢 🔎 🩸",
+                actors: "조승우, 배두나, 이준혁, 유재명",
+                plot: "뇌수술의 영향으로 감정을 완전히 잃어버리고 오직 냉철한 이성만 남은 고독한 검사가, 따뜻하고 정의로운 여형사와 합작해 검찰 내부의 거대한 비리와 숨겨진 연쇄 살인의 범인을 추적하는 명작입니다."
+            },
+            {
+                title: "미스터 션샤인",
+                initials: "ㅁㅅㅌ ㅅㅅㅇ",
+                emojis: "🇺🇸 🇺🇸 🔫 🇰🇷 🚂",
+                actors: "이병헌, 김태리, 유연석, 변요한",
+                plot: "신미양요 당시 군함에 숨어 미국으로 건너간 소년이 미국 해병대 대위 신분으로 돌아와, 조국의 주권을 지키기 위해 밤마다 지붕을 넘나드는 명문가 애기씨와 얽히며 펼쳐지는 의병들의 대서사시입니다."
+            },
+            {
+                title: "나의 아저씨",
+                initials: "ㄴㅇ ㅇㅈㅆ",
+                emojis: "🏢 🚉 🍺 💔 🩹",
+                actors: "이선균, 이지은, 박호산, 송새벽",
+                plot: "삶의 고단한 무게를 묵묵히 견디며 살아가는 중년 대기업 부장 삼형제와, 거칠고 차가운 현실 속에서 얼어붙은 채 상처 입은 20대 여성이 우연히 서로의 아픔을 발견하고 위로해 가는 힐링 명작입니다."
+            },
+            {
+                title: "스카이 캐슬",
+                initials: "ㅅㅋㅇ ㅋㅅ",
+                emojis: "🏰 ✍️ 🩺 📚 ☕",
+                actors: "염정아, 이태란, 윤세아, 오나라",
+                plot: "대한민국 최고 상위 0.1% 명문가 학부모들이 모여 사는 호화 캐슬에서, 자녀들을 기필코 일류 의대에 입학시켜 대를 잇게 하기 위해 비윤리적 입시 설계자와 얽히며 파멸해가는 욕망의 풍자극입니다."
+            },
+            {
+                title: "백일의 낭군님",
+                initials: "ㅂㅇㅇ ㄴㄱㄴ",
+                emojis: "👑 🌸 🛖 🌾 🥣",
+                actors: "도경수, 남지현, 조성하, 한소희",
+                plot: "살수들의 치명적인 기습을 받아 기억상실증에 빠진 완벽한 조선의 세자가, 졸지에 아무 능력 없는 평민 사내로 전락해 마을 최고의 억척스러운 노처녀와 강제로 혼례를 올리는 로맨스 코미디입니다."
+            },
+            {
+                title: "사랑의 불시착",
+                initials: "ㅅㄹㅇ ㅂㅅㅊ",
+                emojis: "🪂 🇰🇵 🇨🇭 🪖 🍜",
+                actors: "현빈, 손예진, 서지혜, 김정현",
+                plot: "갑작스러운 돌풍 사고로 비행 중 북한 비무장지대에 불시착한 남한의 재벌 패션 기업 상속녀와, 그녀를 비밀리에 발견하고 보호하다 깊은 사랑에 빠지고 마는 수려한 북한 장교의 극비 로맨스입니다."
+            },
+            {
+                title: "호텔 델루나",
+                initials: "ㅎㅌ ㄷㄹㄴ",
+                emojis: "🏢 👻 🌕 🍸 🕰️",
+                actors: "이지은, 여진구, 신정근, 배해선",
+                plot: "구천을 떠도는 귀신들에게만 실체를 보여주는 신비로운 영혼 전용 호텔의 괴팍한 여사장 장만월과, 초엘리트 호텔리어 인간 지배인이 만나 호텔의 비밀스런 한을 풀어나가는 판타지 로맨스입니다."
+            },
+            {
+                title: "동백꽃 필 무렵",
+                initials: "ㄷㅂㄲ ㅍ ㅁㄹ",
+                emojis: "🌺 👮‍♂️ 👶 🔎 🦀",
+                actors: "공효진, 강하늘, 김지석, 지이수",
+                plot: "세상의 가혹한 편견과 모함에 갇힌 미혼모 동백을, 조건 없는 따뜻한 지지와 투박한 사랑으로 일깨워주는 파출소 순경 황용식의 눈부신 로맨스와 동네 살인마를 추격하는 서스펜스물입니다."
+            },
+            {
+                title: "스토브리그",
+                initials: "ㅅㅌㅂㄹㄱ",
+                emojis: "⚾ 🏢 💻 💼 🏆",
+                actors: "남궁민, 박은빈, 오정세, 조병규",
+                plot: "매년 꼴찌를 탈출하지 못해 팬들의 눈물조차 마른 프로야구팀 '드림즈'에 새로 부임한 신임 단장이, 혹독한 스토브리그 기간 동안 썩은 관행을 혁신적으로 도려내며 팀을 완전히 재건하는 이야기입니다."
+            },
+            {
+                title: "부부의 세계",
+                initials: "ㅂㅂㅇ ㅅㄱ",
+                emojis: "🍷 💔 ✂️ 🏥 💍",
+                actors: "김희애, 박해준, 한소희, 박선영",
+                plot: "부와 커리어, 완벽한 가정 모두를 가진 정신과 여의사가 남편의 소름 끼치는 이중 배신을 알게 된 후, 서로의 숨통을 조이는 냉혹하고 처절한 복수의 소용돌이에 휩싸이는 웰메이드 격정 멜로입니다."
+            },
+            {
+                title: "이태원 클라쓰",
+                initials: "ㅇㅌㅇ ㅋㄹㅆ",
+                emojis: "🌰 🍻 🏙️ ✊ 🍲",
+                actors: "박서준, 김다미, 유재명, 권나라",
+                plot: "억울한 사고로 아버지를 잃고 전과자로 낙인찍힌 불굴의 청년이, 힙한 서울 이태원 거리에 작은 단밤 포차를 창업하여 대기업 식품 재벌 '장가'의 횡포를 정면 돌파해 물리치는 성공 청춘담입니다."
+            },
+            {
+                title: "슬기로운 의사생활",
+                initials: "ㅅㄱㄹㅇ ㅇㅅㅅㅎ",
+                emojis: "🩺 🏥 🎸 ☕ 👨‍⚕️",
+                actors: "조정석, 유연석, 정경호, 김대명",
+                plot: "의대 학번 동기이자 이제는 베테랑 교수가 된 의사 5인방이, 매일 생과 사의 사투가 벌어지는 병원 한복판에서 인간미 넘치는 감동과 아마추어 밴드 연습을 매개로 우정을 이어가는 힐링 극입니다."
+            },
+            {
+                title: "펜트하우스",
+                initials: "ㅍㅌㅎㅇㅅ",
+                emojis: "🏢 🎻 👑 🍷 🩸",
+                actors: "이지아, 김소연, 유진, 엄기준",
+                plot: "100층 규모의 초호화 주상복합 아파트 '헤라팰리스'에 사는 최고 상류층들의 일그러진 교육 야망과 잔혹한 부동산 투기, 그리고 딸의 억울한 의문사를 복수하려는 엄마의 질주를 그린 막장극입니다."
+            },
+            {
+                title: "옷소매 붉은 끝동",
+                initials: "ㅇㅅㅁ ㅂㅇ ㄲㄷ",
+                emojis: "👑 🌸 📖 😭 🧣",
+                actors: "이준호, 이세영, 강훈, 이덕화",
+                plot: "자신의 가치와 자유로운 삶을 수호하려 했던 궁녀 성덕임과, 개인의 사랑보다 차갑고 막중한 국가의 책임이 우선이었던 조선 세손 군주 이산의 눈물겹고 애틋한 궁중 러브스토리입니다."
+            },
+            {
+                title: "갯마을 차차차",
+                initials: "ㄱㅁㅇ ㅊㅊㅊ",
+                emojis: "🌊 🦷 🏘️ ☕ 🍢",
+                actors: "신민아, 김선호, 이상이, 김영옥",
+                plot: "차가운 도시 생활에 상처받은 현실주의 치과의사 여주인공이 외딴 바닷마을 공진에 병원을 개원하며, 동네의 공식 해결사이자 만능 자격증 보유자인 홍반장을 만나 피워내는 따뜻한 힐링 코미디입니다."
+            },
+            {
+                title: "이상한 변호사 우영우",
+                initials: "ㅇㅅㅎ ㅂㅎㅅ ㅇㅇㅇ",
+                emojis: "🐳 ⚖️ 🐋 🎧 🍱",
+                actors: "박은빈, 강태오, 강기영, 하윤경",
+                plot: "천재적인 두뇌와 자폐스펙트럼 장애를 한 몸에 타고난 대한민국 최초의 신입 변호사가, 냉혹한 메이저 법무법인에 들어가 자신만의 독창적인 논리로 사건을 멋지게 통과하는 휴먼 힐링 극입니다."
+            },
+            {
+                title: "재벌집 막내아들",
+                initials: "ㅈㅂㅈ ㅁㄴㅇㄷ",
+                emojis: "🏢 🔄 💰 👴 🚗",
+                actors: "송중기, 이성민, 신현빈, 윤제문",
+                plot: "자신이 일생을 바쳐 충성하던 재벌 대기업 순양 가문으로부터 억울하게 용도 폐기당해 살해당한 비서가, 1980년대 그 가문의 막내손자로 회귀 환생하여 제국 전체를 집어삼키는 경영 복수극입니다."
+            },
+            {
+                title: "더 글로리",
+                initials: "ㄷ ㄱㄹㄹ",
+                emojis: "🧑‍🏫 ♟️ 🕳️ 🩹 👠",
+                actors: "송혜교, 이도현, 임지연, 염혜란",
+                plot: "학창 시절 잔혹한 폭력을 당해 신체와 영혼이 완전히 파괴된 주인공이, 평생을 바쳐 가해 주동자들의 일상과 숨통을 냉혹하고도 빈틈없이 옭아매 파멸로 이끄는 차가운 연쇄 복수극입니다."
+            },
+            {
+                title: "무빙",
+                initials: "무빙",
+                emojis: "🦸‍♂️ ✈️ 🍗 🏫 🥩",
+                actors: "류승룡, 한효주, 조인성, 차태현",
+                plot: "남들이 모르는 비범한 초능력을 지닌 채 평범한 고등학생으로 살아가는 자녀들과, 과거 국가 안기부 특수요원으로 고단한 상처를 숨기며 살아온 부모들이 시대의 위협에 맞서는 히어로극입니다."
+            },
+            {
+                title: "눈물의 여왕",
+                initials: "ㄴㅁㅇ ㅇㅇ",
+                emojis: "👑 💧 🏬 💼 🚁",
+                actors: "김수현, 김지원, 박성훈, 곽동연",
+                plot: "대한민국 최고 백화점의 여제인 재벌 3세 도도녀 여주인공과, 평범한 시골 마을 출신의 명석한 변호사 남편이 결혼 3년 차에 무자비한 위기 속에서 다시 기적처럼 시작하는 불타는 러브스토리입니다."
+            },
+            {
+                title: "선재 업고 튀어",
+                initials: "ㅅㅈ ㅇㄱ ㅌㅇ",
+                emojis: "🕰️ ☔ 🏊‍♂️ 🎤 🏫",
+                actors: "변우석, 김혜윤, 송건희, 이승협",
+                plot: "사고로 다리를 다쳐 슬프던 나날 중 위로를 얻었던 최애 가수가 의문의 사고로 세상을 떠나자, 그의 비극적인 운명을 바꿀 열쇠를 쥐고 15년 전 고등학교 시절로 돌아가는 열성팬의 판타지입니다."
+            },
+            {
+                title: "명랑소녀 성공기",
+                initials: "ㅁㄹㅅㄴ ㅅㄱㄱ",
+                emojis: "👧 🧹 🧹 💵 🧅",
+                actors: "장나라, 장혁, 한은정, 류수영",
+                plot: "부모의 빚 때문에 서울로 올라와 무자비하고 오만한 화장품 회사 사장 집에서 가정부 일을 시작한 억척스러운 시골 소녀가, 오만남을 진정한 인간으로 거듭나게 만드는 로맨틱 코미디입니다."
+            },
+            {
+                title: "풀하우스",
+                initials: "ㅍㅎㅇㅅ",
+                emojis: "🏡 🎬 🔄 ✍️ 🎤",
+                actors: "송혜교, 비, 한은정, 김성수",
+                plot: "친구들에게 사기를 당해 유산인 이쁜 집 '풀하우스'를 통째로 잃은 무명 작가 주인공이, 그 집을 사들인 안하무인 아시아 최고의 탑스타 남주인공과 계약 결혼을 맺고 한집에서 다투는 드라마입니다."
+            },
+            {
+                title: "발리에서 생긴 일",
+                initials: "ㅂㄹㅇㅅ ㅅㄱ ㅇ",
+                emojis: "🏖️ 🔫 👔 💔 💰",
+                actors: "하지원, 조인성, 소지섭, 박예진",
+                plot: "발리라는 이국적 휴양지에서 기묘하게 얽힌 네 남녀의 지독한 신분 상승 욕망과 사랑, 그리고 격렬한 집착 끝에 마침내 모두가 치명적인 피비린내 파멸로 폭발하는 정통 격정 멜로의 레전드입니다."
+            },
+            {
+                title: "프라하의 연인",
+                initials: "ㅍㄹㅎ의 ㅇㅇ",
+                emojis: "🏰 👮‍♂️ 🗼 🧣 💼",
+                actors: "전도연, 김주혁, 김민준, 윤세아",
+                plot: "체코 프라하를 배경으로 대통령의 영민한 외교관 딸 여주인공과, 뼛속까지 불의를 참지 못하는 다혈질 강력계 형사가 만나 신분의 격차를 정면 돌파해 나가는 뜨겁고도 서정적인 멜로극입니다."
+            },
+            {
+                title: "마이걸",
+                initials: "ㅁㅇㄱ",
+                emojis: "🍊 ❄️ 🔄 🏢 ⛄",
+                actors: "이다해, 이동욱, 이준기, 박시연",
+                plot: "가난하지만 잔머리와 상큼 발랄함이 특기인 가이드 여주인공이, 할아버지의 임종을 지키기 위해 진짜 사촌 동생인 척 위장 가정을 꾸려 냉정남 호텔 상속자와 한집 생활을 겪는 유쾌한 코미디입니다."
+            },
+            {
+                title: "하얀거탑",
+                initials: "ㅎㅇㄱㅌ",
+                emojis: "🩺 🏢 ⚖️ 🏛️ 🔬",
+                actors: "김명민, 이선균, 차인표, 송선미",
+                plot: "명문 명인대학교 대학병원의 권력 투쟁 중심에서, 환자의 생명보다 최고의 외과 과장이라는 자리에 집착하는 한 천재 외과의사의 뜨거운 야망과 몰락, 그리고 처절한 병마 투쟁의 명작 의학극입니다."
+            },
+            {
+                title: "바람의 화원",
+                initials: "ㅂㄹㅇ ㅎㅇ",
+                emojis: "🎨 🖌️ 👑 🇰🇷 📜",
+                actors: "문근영, 박신양, 류승룡, 문채원",
+                plot: "조선시대 정조 치하, 도화서 화원인 신윤복이 사실은 금기를 어긴 남장여자라는 놀라운 비밀을 품고 스승 김홍도와 동행하며그림 속에 숨겨진 왕가 사도세자의 죽음 미스터리를 파헤치는 예술 사극입니다."
+            },
+            {
+                title: "아내의 유혹",
+                initials: "ㅇㄴㅇ ㅇㅎ",
+                emojis: "💄 🌊 🔄 😭 🔪",
+                actors: "장서희, 변우민, 김서형, 이재황",
+                plot: "지극히 평범하고 착하던 아내가 탐욕에 눈먼 남편과 악랄한 친구에 의해 차가운 바다에 던져진 후, 눈 밑에 치명적인 점 하나를 찍고 완전히 다른 매혹적인 요부가 되어 돌아와 벌이는 복수극입니다."
+            },
+            {
+                title: "일지매",
+                initials: "ㅇㅈㅁ",
+                emojis: "🌸 🗡️ 🎭 👑 🪙",
+                actors: "이준기, 한효주, 박시후, 이영아",
+                plot: "눈앞에서 아버지가 억울하게 몰살당하는 비극을 본 후, 시장바닥 바보 양아치 행세를 하던 청년이 밤마다 양반가의 금고를 털어 백성들을 구하고 매화 한 송이를 남기는 조선의 의적 영웅물입니다."
+            },
+            {
+                title: "지붕뚫고 하이킥",
+                initials: "ㅈㅂㄸㄱ ㅎㅇㅋ",
+                emojis: "🏘️ 📺 👞 😭 🧣",
+                actors: "이순재, 김자옥, 정보석, 황정음",
+                plot: "강원도 산골에서 상경한 순박한 두 자매가 서울의 깐깐하고 괴팍한 한약방 식품 기업 회장 순재네 집 가정부로 들어와 살면서 겪는 좌충우돌 라이프와 가슴 먹먹한 성장의 시트콤 대작입니다."
+            },
+            {
+                title: "미남이시네요",
+                initials: "ㅁㄴㅇㅅㄴㅇ",
+                emojis: "🎤 👦 🎸 ⛪ 🐷",
+                actors: "박신혜, 장근석, 이홍기, 정용화",
+                plot: "불의의 사고로 미국 병원에 입원한 쌍둥이 친오빠의 아이돌 계약을 지키고자, 수녀복을 벗고 남장을 한 채 꽃미남 인기 아이돌 밴드 에이엔젤의 임시 멤버가 되어 동고동락하는 연애 코미디입니다."
+            },
+            {
+                title: "동이",
+                initials: "ㄷㅇ",
+                emojis: "🍲 👑 🎼 🩺 💍",
+                actors: "한효주, 지진희, 이소연, 배수빈",
+                plot: "가혹한 신분의 벽과 음모 속에 살던 천민 출신의 누명 쓴 동이가, 영민한 두뇌를 사용해 숙종의 지극한 사랑을 얻고 마침내 조선 최고의 성군 영조 임금의 현명한 어머니로 우뚝 서는 대서사시입니다."
+            },
+            {
+                title: "성균관 스캔들",
+                initials: "ㅅㅋㄱ ㅅㅋㄷ",
+                emojis: "🏫 🏹 👦 🪕 🐴",
+                actors: "박민영, 박유천, 유아인, 송중기",
+                plot: "여인은 기필코 입학할 수 없는 조선의 최고 유교 교육기관 성균관에, 병든 남동생의 이름을 빌려 남장 유생으로 들어간 당찬 처녀와 잘생긴 유생 동료 3인방이 나누는 아름다운 청춘 사극입니다."
+            },
+            {
+                title: "내 여자친구는 구미호",
+                initials: "ㄴ ㅇㅈㅊㄱㄴ ㄱㅁㅎ",
+                emojis: "🦊 🥩 🎬 🥤 🏍️",
+                actors: "이승기, 신민아, 노민우, 박수진",
+                plot: "500년이라는 오랜 기나긴 세월 동안 족자 그림에 갇혀 살던 아름다운 구미호 요괴가 봉인에서 풀려나, 액션 배우를 꿈꾸는 대학생 청년의 소중한 여우 구슬을 지키며 벌이는 코믹 로맨스입니다."
+            },
+            {
+                title: "최고의 사랑",
+                initials: "ㅊㄱㅇ ㅅㄹ",
+                emojis: "🎤 🍀 🏥 🥤 🥔",
+                actors: "차승원, 공효진, 윤계상, 유인나",
+                plot: "전 국민에게 욕을 먹는 한물간 밉상 여자 아이돌 출신 생계형 연예인과, 전 국민의 압도적인 찬사와 세련된 마케팅 이미지를 입은 까칠하고 오만한 최고의 남성 탑스타의 가식적인 비밀 연애사입니다."
+            },
+            {
+                title: "뿌리깊은 나무",
+                initials: "ㅃㄹㄱㅍ ㄴㅁ",
+                emojis: "⚔️ 📖 👑 🔎 📁",
+                actors: "한석규, 장혁, 신세경, 조진웅",
+                plot: "조선 최고의 문자 한글 훈민정음의 극비 창제를 일주일 앞두고 집현전 학사들이 차례대로 참살당하는 전대미문의 사건을 해결하기 위해, 궁궐의 비밀 조직과 격전을 치르는 사극 스릴러 수사극입니다."
+            },
+            {
+                title: "드림하이",
+                initials: "ㄷㄹㅎㅇ",
+                emojis: "🎤 🏫 💃 🚌 🎧",
+                actors: "김수현, 배수지, 옥택연, 아이유",
+                plot: "출신 성분과 자란 환경이 모두 판이한 예술사관학교 기린예고 사춘기 아이들이, 전 세계 최고의 스타 가수가 되기 위해 우직하게 아픔을 딛고 노래와 춤으로 승부하는 눈부신 청춘 학원물입니다."
+            },
+            {
+                title: "시티헌터",
+                initials: "ㅅㅌㅎㅌ",
+                emojis: "🔫 🐘 🏛️ 🕶️ 💻",
+                actors: "이민호, 박민영, 이준혁, 황선희",
+                plot: "조국 조선의 군사적 배신으로 처참하게 수장당한 아버지의 피비린내 복수를 위해, 청와대 국가안전통신망 요원으로 위장 잠입하여 거대한 국가 5대 권력의 몸통을 사냥하는 첩보 액션 드라마입니다."
+            },
+            {
+                title: "응답하라 1997",
+                initials: "ㅇㄷㅎㄹ 1997",
+                emojis: "📞 📟 📺 🎤 🛹",
+                actors: "정은지, 서인국, 신소율, 은지원",
+                plot: "1세대 원조 아이돌 H.O.T.에 미쳐 온 동네 플래카드를 만들고 밤을 새우던 여고생과, 소꿉친구들이 펼치는 90년대 부산 골목길의 풋풋한 18살의 서툰 사랑과 따스한 아날로그 레트로 추억담입니다."
+            },
+            {
+                title: "학교 2013",
+                initials: "ㅎㄲ 2013",
+                emojis: "🏫 🎒 👊 👬 📝",
+                actors: "장나라, 최다니엘, 이종석, 김우빈",
+                plot: "성적 압박과 극심한 학교 폭력, 자살 충동이 들끊는 승리고등학교 2학년 3반 교실을 배경으로, 진정한 우정을 찾고 싶어 방황하는 두 반항아 일짱과 이들을 지켜내려는 열혈 선생님의 성장기입니다."
+            },
+            {
+                title: "기황후",
+                initials: "ㄱㅎㅎ",
+                emojis: "👑 🏹 🐴 🗡️ 🩸",
+                actors: "하지원, 주진모, 지창욱, 백진희",
+                plot: "고려에서 공녀의 신분으로 끌려가 원나라의 거대한 모함 속에서 살아남아, 황태자와 대업을 함께 도모하며 마침내 원나라 최고 황후의 권좌에 앉는 고려인 여인의 가혹하고도 찬란한 투쟁기입니다."
+            },
+            {
+                title: "주군의 태양",
+                initials: "ㅈㄱㅇ ㅌㅇ",
+                emojis: "👻 🏬 ☀️ ⚡ 🛋️",
+                actors: "소지섭, 공효진, 서인국, 김유리",
+                plot: "큰 사고 이후 기괴한 원혼들을 직접 볼 수 있게 되어 눈물이 가득한 여주인공이, 그녀의 몸을 잡기만 하면 영혼이 눈앞에서 소멸하는 까칠한 대형 복합 쇼핑몰의 재벌 사장을 만나 구원받는 이야기입니다."
+            },
+            {
+                title: "응답하라 1994",
+                initials: "ㅇㄷㅎㄹ 1994",
+                emojis: "🏀 📟 📺 🏘️ 🍺",
+                actors: "고아라, 정우, 유연석, 김성균",
+                plot: "농구 대잔치 열풍과 컴퓨터 삐삐, 서태지와 아이들에 가슴이 뛰던 1994년 서울 신촌의 팔도 사투리 가득한 대학생 하숙집 아이들이 펼치는 진짜 남편 찾기 로맨틱 코미디입니다."
+            },
+            {
+                title: "괜찮아 사랑이야",
+                initials: "ㄱㅊㅇ ㅅㄹㅇㅇ",
+                emojis: "✍️ 🩺 🏥 🎧 🛋️",
+                actors: "조인성, 공효진, 도경수, 이광수",
+                plot: "어린 시절 입은 잔혹한 트라우마로 정신분열과 결벽 증상을 안고 살면서도 이를 부정하던 천재 추리소설 작가와, 다혈질 정신과 여의사가 만나 영혼의 뼈아픈 상처를 보듬고 치료해 나가는 드라마입니다."
+            },
+            {
+                title: "정도전",
+                initials: "ㅈㄷㅈ",
+                emojis: "⚔️ 👑 📜 🐎 🏯",
+                actors: "조재현, 유동근, 박영규, 임호",
+                plot: "고려 말기 온갖 수탈로 썩어버린 왕조를 무너뜨리기 위해 이성계 장군과 역성혁명을 도모하고, 사대부 중심의 찬란한 유교 국가 조선의 기본 틀을 완벽히 기획해낸 참모 정도전의 위대한 지략 정치극입니다."
+            },
+            {
+                title: "킬미힐미",
+                initials: "ㅋㅁㅎㅁ",
+                emojis: "🧠 🔄 🧸 💊 💥",
+                actors: "지성, 황정음, 박서준, 김유리",
+                plot: "어린 시절 유괴와 학대의 지독한 상처로 인해 자아가 무려 7개의 다중인격으로 쪼개져 버린 대기업 재벌 3세 청년이, 밝고 따스한 햇살 같은 신입 정신과 레지던트 여의사를 만나 치유받는 드라마입니다."
+            },
+            {
+                title: "그녀는 예뻤다",
+                initials: "ㄱㄴㄴ ㅇㅃㄷ",
+                emojis: "📖 💻 🔄 ☔ 🧅",
+                actors: "황정음, 박서준, 고준희, 최시원",
+                plot: "어릴 적 찬란하게 이뻤으나 사춘기를 지나 폭탄머리 주근깨 무능녀로 역변한 여주인공과, 뚱뚱보 소년에서 초특급 완벽 완벽 부편집장으로 변신한 첫사랑 남주인공이 패션지 편집실에서 만나는 코미디입니다."
+            },
+            {
+                title: "달의 연인 - 보보경심 려",
+                initials: "ㄷㅇ ㅇㅇ - ㅂㅂㄱㅅ ㄹ",
+                emojis: "🌙 ⚔️ 🌸 👑 😭",
+                actors: "이준기, 이지은, 강하늘, 홍종현",
+                plot: "개기일식 날 물에 빠져 우연히 고려 태조 황궁 시대로 무방비로 타임슬립한 현대의 처녀와, 황위 찬탈의 비극 소용돌이 속에서 피의 살수를 일삼던 차갑고 외로운 4황자 왕소 간의 슬픈 사랑입니다."
+            },
+            {
+                title: "쌈 마이웨이",
+                initials: "ㅆ ㅁㅇㅇㅇ",
+                emojis: "🥊 🎤 🏘️ 🍻 👊",
+                actors: "박서준, 김지원, 안재홍, 송하윤",
+                plot: "세상이 멋대로 부르는 가혹한 스펙 부족으로 마이너 인생 같지만, 남들의 차가운 시선에 굴하지 않고 링 위와 마이크 앞에서 자신의 꿈을 우직하게 실현해 나가는 동네 청춘들의 리얼 성장기입니다."
+            },
+            {
+                title: "고백부부",
+                initials: "ㄱㅂㅂㅂ",
+                emojis: "🔄 🏫 👶 😭 🍼",
+                actors: "장나라, 손호준, 허정민, 한보름",
+                plot: "하루도 쉬지 못하는 육아 고통과 생활고로 인해 서로를 헐뜯으며 이혼 도장을 찍은 동갑내기 38살 부부가, 어느 아침 눈을 뜨니 소중했던 20살 대학 신입생 시절로 돌아가 가족의 무거움을 깨닫는 로맨스입니다."
+            },
+            {
+                title: "슬기로운 감빵생활",
+                initials: "ㅅㄱㄹㅇ ㄱㅃㅅㅎ",
+                emojis: "⚾ 👮‍♂️ 🏢 🩹 🧼",
+                actors: "박해수, 정경호, 이규형, 박호산",
+                plot: "내로라하는 전 국민 야구 영웅 투수가 여동생을 구하려다 하루아침에 범죄자로 전락하여, 거칠고 혹독한 교도소 감방에 수감되어 그 안의 죄수들과 기묘하게 적응해 나가는 교도소 생존 블랙 코미디입니다."
+            },
+            {
+                title: "김비서가 왜 그럴까",
+                initials: "ㄱㅂㅅㄱ ㅇ ㄱㄹㄲ",
+                emojis: "💼 🏢 🎀 👔 💍",
+                actors: "박민영, 박서준, 이태환, 강기영",
+                plot: "재력과 외모, 뛰어난 두뇌 모든 것을 완벽히 가졌지만 지독한 나르시시즘에 갇힌 대기업 부회장과, 그를 9년간 완벽하게 길들여 오다 갑작스레 퇴사를 선언한 비서 사이의 숨 막히는 밀당입니다."
+            },
+            {
+                title: "배가본드",
+                initials: "ㅂㄱㅂㄷ",
+                emojis: "✈️ 🔫 🕵️‍♂️ 💥 💻",
+                actors: "이승기, 배수지, 신성록, 백윤식",
+                plot: "민항기 미스터리 추락 사고에 억울하게 엮여 유일한 어린 조카를 잃은 평범한 스턴트맨이, 사고 배후에 감춰진 천문학적인 방산 비리와 어마어마한 국가적 비리를 폭로하는 고난도 첩보 액션극입니다."
+            },
+            {
+                title: "멜로가 체질",
+                initials: "ㅁㄹㄱ ㅊㅈ",
+                emojis: "✍️ 🎬 🏢 🍜 🎤",
+                actors: "천우희, 전여빈, 한지은, 안재홍",
+                plot: "서른 살 여자 친구 세 명의 평범하지만 복잡한 직장과 실연, 그리고 일상을 매우 솔직하고 주옥같은 수많은 명대사 독백과 함께 현실적으로 위트 있게 담아낸 웰메이드 로맨스 드라마입니다."
+            },
+            {
+                title: "사이코지만 괜찮아",
+                initials: "ㅅㅇㅋㅈㅁ ㄱㅊㅇ",
+                emojis: "📖 🩺 🏥 🦋 🕯️",
+                actors: "김수현, 서예지, 오정세, 박규영",
+                plot: "삶의 혹독한 아픔으로 사랑과 치유를 거부하며 지내온 정신병동 보호사 청년과, 충격적 비밀 때문에 결함을 안고 자라난 차가운 동화 작가 여인이 서로를 보듬으며 상처를 녹여나가는 힐링 로맨스입니다."
+            },
+            {
+                title: "경이로운 소문",
+                initials: "ㄱㅇㄹㅇ ㅅㅁ",
+                emojis: "🍜 🦸‍♂️ 👹 🎒 👊",
+                actors: "조병규, 유준상, 김세정, 염혜란",
+                plot: "낮에는 소문 가득한 동네 맛집 국숫집 직원으로 정체를 숨기지만, 밤에는 저승에서 탈출해 무고한 영혼을 갉아먹는 포악한 악귀들을 신체 초능력으로 통쾌하게 사냥하는 현대형 한국 히어로극입니다."
+            },
+            {
+                title: "스타트업",
+                initials: "ㅅㅌㅇㅇ",
+                emojis: "💻 🏢 🗺️ ✉️ 💡",
+                actors: "배수지, 남주혁, 김선호, 강한나",
+                plot: "한국의 실리콘밸리 샌드박스에서 꿈을 성공시키기 위해 자그마한 스타트업 IT 벤처기업을 창업하고, 세상의 편견에 부딪히며 사랑과 우정을 설계해 나가는 뜨거운 청춘들의 무대입니다."
+            },
+            {
+                title: "디피",
+                initials: "ㄷㅍ",
+                emojis: "🪖 👮‍♂️ 🎴 🩹 🚗",
+                actors: "정해인, 구교환, 김성균, 손석구",
+                plot: "탈영병들을 추적해 무사히 복귀시키는 육군 헌병대 소속의 군탈체포조 청년들이, 다양한 비밀의 상처를 갖고 탈영을 감행할 수밖에 없었던 청춘들의 아픈 군대 내부의 현실과 조우하는 드라마입니다."
+            },
+            {
+                title: "빈센조",
+                initials: "빈센조",
+                emojis: "🇮🇹 ⚖️ 🏢 🕊️ 🍷",
+                actors: "송중기, 전여빈, 옥택연, 유재명",
+                plot: "이탈리아 마피아 조직의 명석한 고문 변호사로 일하다 배신을 당해 입국한 마피아가, 한국의 기괴한 상가 세입자들과 독종 변호사를 만나 법으로는 무너트릴 수 없는 대기업 악당 무리를 응징하는 마피아식 승부극입니다."
+            },
+            {
+                title: "지옥",
+                initials: "ㅈㅇ",
+                emojis: "👹 👿 📺 🕯️ ☠️",
+                actors: "유아인, 김현주, 박정민, 원진아",
+                plot: "예고도 없이 난데없이 들이닥쳐 지옥행 참수 고지를 내리는 지옥의 괴수 사자들이 나타나자, 이 종말론적 공포를 틈타 권력을 쥔 신흥 사이비 단체 새진리회와 그들의 잔혹한 실체를 파헤치려는 사투극입니다."
+            },
+            {
+                title: "사내맞선",
+                initials: "ㅅㄴㅁㅅ",
+                emojis: "🔄 🏢 🥩 🕶️ 👠",
+                actors: "안효섭, 김세정, 김민규, 설인아",
+                plot: "돈과 외모 모든 것이 천재적인 대기업 최고 경영자 사장과, 부자의 대역을 맡아 정체를 꽁꽁 숨기고 가짜 맞선 자리에 대타로 나갔다 졸지에 자기 회사 사장과 부딪힌 여직원의 아슬아슬 유쾌 로맨스입니다."
+            },
+            {
+                title: "나의 해방일지",
+                initials: "ㄴㅇ ㅎㅂㅇㅈ",
+                emojis: "🚞 🛖 🌾 🥃 🩹",
+                actors: "이민기, 김지원, 손석구, 이엘",
+                plot: "매일 한 시간 반 이상 경기도에서 서울로 지하철을 타고 출퇴근하는 지루하고 갑갑한 일상에 지쳐 마침내 숨 쉬는 진짜 해방을 꿈꾸기 시작한 평범한 삼남매와, 동네의 의문투성이 외지인 구씨의 이야기입니다."
+            },
+            {
+                title: "슈룹",
+                initials: "ㅅㄹ",
+                emojis: "☂️ 👑 🏫 😭 🐴",
+                actors: "김혜수, 김해숙, 최원영, 문상민",
+                plot: "내 자식들의 안위와 목숨을 위해 평생 지켜온 왕실 우아함과 기품 따위는 과감히 꺾고, 사고뭉치 골칫덩이 대군 왕자들을 미래의 훌륭한 군주로 만들기 위해 왕실 교육 전쟁에 나서는 궁중 모성애 극입니다."
+            },
+            {
+                title: "환혼",
+                initials: "ㅎㅎ",
+                emojis: "⚔️ 🔄 🧙‍♂️ 🌸 🏔️",
+                actors: "이재욱, 정소민, 황민현, 신승호",
+                plot: "영혼을 강제로 바꾸는 불법 주술 환혼술 때문에 천하제일 여살수의 영혼이 갇혀 시각장애인 시골뜨기 소녀의 몸에 들어가고, 몰락한 명문가 도련님을 만나 운명을 뒤집고 최고의 술사로 서는 무협 판타지입니다."
+            },
+            {
+                title: "삼식이 삼촌",
+                initials: "ㅅㅅㅇ ㅅㅊ",
+                emojis: "🍞 👔 🇰🇷 🕰️ 💵",
+                actors: "송강호, 변요한, 이규형, 진기주",
+                plot: "1960년대 격동의 대한민국 정치사 속에서, 전쟁통에도 자신의 울타리에 있는 내 식구들에겐 하루 세 끼를 무조건 배불리 먹인다는 설계자 삼식이가 우직한 국가 비전의 청년 정치가와 만나 야망을 펼치는 서사극입니다."
+            },
+            {
+                title: "정년이",
+                initials: "ㅈㄴㅇ",
+                emojis: "🎭 🎤 🪵 🇰🇷 🌊",
+                actors: "김태리, 신예은, 라미란, 정은채",
+                plot: "1950년대 한국전쟁 직후를 배경으로, 가혹한 가난 속에서도 하늘이 내린 기적의 천재 목소리를 타고난 목포 처녀 정년이가 일류 여성 국극단에 들어가 고난을 뚫고 최고의 국극 스타가 되는 뜨거운 예술극입니다."
+            }
+        ];
+
+        // Sound and audio environment settings
+        let soundEnabled = true;
+        let isAudioContextStarted = false;
+        let mainSynth, chimeSynth, failureSynth;
+
+        function startAudioEngine() {
+            if (!isAudioContextStarted) {
+                Tone.start();
+                isAudioContextStarted = true;
+
+                mainSynth = new Tone.Synth({
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+                }).toDestination();
+
+                chimeSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.02, decay: 0.3, sustain: 0.1, release: 0.3 },
+                    volume: -4
+                }).toDestination();
+
+                failureSynth = new Tone.Synth({
+                    oscillator: { type: "sawtooth" },
+                    envelope: { attack: 0.05, decay: 0.3, sustain: 0.1, release: 0.2 },
+                    volume: -8
+                }).toDestination();
+            }
+        }
+
+        function playTapSound() {
+            if (!soundEnabled) return;
+            startAudioEngine();
+            if (mainSynth) mainSynth.triggerAttackRelease("C5", "32n");
+        }
+
+        function playCorrectSound() {
+            if (!soundEnabled) return;
+            startAudioEngine();
+            if (chimeSynth) {
+                const now = Tone.now();
+                chimeSynth.triggerAttackRelease("G4", "8n", now);
+                chimeSynth.triggerAttackRelease("C5", "8n", now + 0.12);
+                chimeSynth.triggerAttackRelease("E5", "8n", now + 0.24);
+                chimeSynth.triggerAttackRelease("G5", "4n", now + 0.36);
+            }
+        }
+
+        function playWrongSound() {
+            if (!soundEnabled) return;
+            startAudioEngine();
+            if (failureSynth) {
+                failureSynth.triggerAttackRelease("F#2", "4n");
+            }
+        }
+
+        // Game State Core
+        let isAiMode = false;
+        let currentQuizIndex = 0;
+        let currentQuizData = null; // Stores { title, initials, emojis, actors, plot }
+        let score = 0;
+        let streak = 0;
+        let lives = 3;
+        let activeClueTab = "emoji"; // consonant, emoji, actors, plot
+        let geminiApiKey = "";
+        let audioPlaySession = null; // tracking currently playing HTML5 Audio element for TTS
+
+        // Auto-Comp Lists
+        const AUTOCOMPLETE_DB = LOCAL_DRAMA_DB.map(d => d.title).concat([
+            "오징어 게임", "도깨비", "태양의 후예", "사랑의 불시착", "응답하라 1988", "더 글로리",
+            "눈물의 여왕", "이상한 변호사 우영우", "이태원 클라쓰", "선재 업고 튀어", "시그널", "스카이 캐슬",
+            "미스터 션샤인", "비밀의 숲", "꽃보다 남자", "별에서 온 그대", "괴물", "나의 아저씨", "갯마을 차차차",
+            "부부의 세계", "펜트하우스", "호텔 델루나", "슬기로운 의사생활", "킹덤", "스위트홈", "카지노"
+        ]);
+
+        // DOM selections
+        const aiModeStatus = document.getElementById("ai-mode-status");
+        const soundToggleBtn = document.getElementById("sound-toggle-btn");
+        const rulesBtn = document.getElementById("rules-btn");
+        const rulesModal = document.getElementById("rules-modal");
+        const closeRulesBtn = document.getElementById("close-rules-btn");
+        const confirmRulesBtn = document.getElementById("confirm-rules-btn");
+
+        const difficultyBadge = document.getElementById("difficulty-badge");
+        const modeBadge = document.getElementById("mode-badge");
+        const questionIndex = document.getElementById("question-index");
+        
+        const aiLoading = document.getElementById("ai-loading");
+        const clueDisplayWrapper = document.getElementById("clue-display-wrapper");
+        const screenInitials = document.getElementById("screen-initials");
+        const clueContent = document.getElementById("clue-content");
+        const ttsAudioTrigger = document.getElementById("tts-audio-trigger");
+        const ttsText = document.getElementById("tts-text");
+
+        const setLocalBtn = document.getElementById("set-local-btn");
+        const setAiBtn = document.getElementById("set-ai-btn");
+        const apiKeyContainer = document.getElementById("api-key-container");
+        const apiKeyInput = document.getElementById("api-key-input");
+
+        const playerScore = document.getElementById("player-score");
+        const playerStreak = document.getElementById("player-streak");
+        const playerLives = document.getElementById("player-lives");
+
+        const guessInput = document.getElementById("guess-input");
+        const guessSubmitBtn = document.getElementById("guess-submit-btn");
+        const autocompleteBox = document.getElementById("autocomplete-box");
+        const terminalFeedback = document.getElementById("terminal-feedback");
+        const feedbackText = document.getElementById("feedback-text");
+
+        const skipRoundBtn = document.getElementById("skip-round-btn");
+        const restartGameBtn = document.getElementById("restart-game-btn");
+
+        // Success / Poster modal
+        const successModal = document.getElementById("success-modal");
+        const correctAnswerReveal = document.getElementById("correct-answer-reveal");
+        const posterPreCreate = document.getElementById("poster-pre-create");
+        const posterLoader = document.getElementById("poster-loader");
+        const posterRenderedContainer = document.getElementById("poster-rendered-container");
+        const posterImg = document.getElementById("poster-img");
+        const createPosterBtn = document.getElementById("create-poster-btn");
+        const nextRoundBtn = document.getElementById("next-round-btn");
+
+        function initGame() {
+            score = 0;
+            streak = 0;
+            lives = 3;
+            currentQuizIndex = 0;
+            updateStatsUI();
+            loadNextQuiz();
+        }
+
+        function updateStatsUI() {
+            playerScore.innerText = `${score} pts`;
+            playerStreak.innerText = `${streak} 콤보`;
+            
+            let popText = "";
+            for (let i = 0; i < 3; i++) {
+                if (i < lives) popText += "🍿 ";
+                else popText += "💀 ";
+            }
+            playerLives.innerText = popText.trim();
+        }
+
+        // Clean any ongoing TTS playbacks
+        function stopActiveAudio() {
+            if (audioPlaySession) {
+                audioPlaySession.pause();
+                audioPlaySession = null;
+            }
+            ttsText.innerText = "대표 줄거리를 스페셜 오디오 성우 목소리로 듣기";
+        }
+
+        // Connect to Gemini API for real-time quiz generation
+        async function fetchQuizFromGemini() {
+            const apiKeyValue = apiKeyInput.value.trim();
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKeyValue}`;
+            
+            const systemPrompt = `당신은 대한민국 최고의 드라마 평론가이자 퀴즈 마스터입니다. 아주 널리 대중적으로 유명한 정통 한국 드라마(K-Drama, 예: 태양의 후예, 이상한 변호사 우영우, 별에서 온 그대, 호텔 델루나, 시그널 등)를 무작위로 딱 1개만 선정하여, 사용자가 흥미롭게 풀 수 있는 퀴즈 데이터를 다음 JSON 객체 스키마 규격으로 정교하게 실시간 생성해 주세요. 주의: 무조건 대중적으로 완벽히 검증되고 실제 존재하는 유명 드라마여야 합니다!
+            반드시 어떠한 부연 해설이나 마크다운 백틱 없이 순수한 JSON 내용만 출력해 주세요.`;
+
+            const userPrompt = `다음 속성들을 가지는 한국 드라마 퀴즈 데이터를 JSON 포맷으로 생성해주세요.
+            {
+              "title": "드라마 공식 한국어 전체 이름",
+              "initials": "제목 자음의 한글 초성 (예: ㅇㅈㅇ ㄱㅇ)",
+              "emojis": "그 드라마를 극명히 표현해주는 대표 이모지 3-4개",
+              "actors": "대표 남녀 주연 배우 3-4명 콤마로 연결",
+              "plot": "드라마의 핵심 갈등 요소를 보여주는 매끄럽고 극적인 2문장 분량의 시놉시스",
+              "difficulty": "'상', '중', '하' 중 선택"
+            }`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            title: { type: "STRING" },
+                            initials: { type: "STRING" },
+                            emojis: { type: "STRING" },
+                            actors: { type: "STRING" },
+                            plot: { type: "STRING" },
+                            difficulty: { type: "STRING" }
+                        },
+                        required: ["title", "initials", "emojis", "actors", "plot", "difficulty"]
+                    }
+                }
+            };
+
+            // Implement basic exponential backoff for resilience
+            let delay = 1000;
+            for (let i = 0; i < 3; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error("API Limit reached");
+                    const data = await response.json();
+                    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (text) {
+                        return JSON.parse(text);
+                    }
+                } catch (e) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+            throw new Error("API_FAIL");
+        }
+
+        async function loadNextQuiz() {
+            stopActiveAudio();
+            hideSuccessModal();
+
+            if (lives <= 0) {
+                setTerminalFeedback("🍿 모든 팝콘(생명력)을 다 사용하셨습니다! 새 게임을 시작해보세요.", "error");
+                return;
+            }
+
+            questionIndex.innerText = `ROUND ${currentQuizIndex + 1}`;
+            activeClueTab = "emoji"; // reset defaults
+
+            if (isAiMode) {
+                aiLoading.classList.remove("hidden");
+                clueDisplayWrapper.classList.add("hidden");
+                ttsAudioTrigger.classList.add("hidden");
+
+                try {
+                    const aiQuiz = await fetchQuizFromGemini();
+                    currentQuizData = aiQuiz;
+                    difficultyBadge.innerText = `난이도: ${aiQuiz.difficulty || '보통'}`;
+                    modeBadge.innerText = "🤖 실시간 AI 무한 모드";
+                } catch (e) {
+                    // Failover gracefully to local database
+                    const randomPick = LOCAL_DRAMA_DB[Math.floor(Math.random() * LOCAL_DRAMA_DB.length)];
+                    currentQuizData = randomPick;
+                    difficultyBadge.innerText = "난이도: 보통";
+                    modeBadge.innerText = "로컬 백업 모드 (AI 연결 지연)";
+                    setTerminalFeedback("인공지능 네트워크 점검으로 로컬 데이터베이스를 신속히 교체했습니다.", "warning");
+                } finally {
+                    aiLoading.classList.add("hidden");
+                    clueDisplayWrapper.classList.remove("hidden");
+                }
+            } else {
+                // Local static database mode
+                const localIdx = currentQuizIndex % LOCAL_DRAMA_DB.length;
+                currentQuizData = LOCAL_DRAMA_DB[localIdx];
+                difficultyBadge.innerText = "난이도: 엄선";
+                modeBadge.innerText = "엄선 명작 15선";
+            }
+
+            // Set UI components
+            screenInitials.innerText = currentQuizData.initials;
+            setClueTab(activeClueTab);
+            setTerminalFeedback("새로운 퀴즈가 스크린에 준비되었습니다! 추리해 보세요.", "info");
+        }
+
+        function setClueTab(tabType) {
+            activeClueTab = tabType;
+            playTapSound();
+
+            // Clear class active styles from buttons
+            const buttons = [
+                { el: document.getElementById("clue-consonant-btn"), type: "consonant" },
+                { el: document.getElementById("clue-emoji-btn"), type: "emoji" },
+                { el: document.getElementById("clue-actors-btn"), type: "actors" },
+                { el: document.getElementById("clue-plot-btn"), type: "plot" }
+            ];
+
+            buttons.forEach(btn => {
+                if (btn.type === tabType) {
+                    btn.el.classList.add("ring-2", "ring-rose-500", "bg-purple-950/80");
+                } else {
+                    btn.el.classList.remove("ring-2", "ring-rose-500", "bg-purple-950/80");
+                }
+            });
+
+            // Update content screen based on active tab
+            if (tabType === "consonant") {
+                clueContent.innerHTML = `<span class="text-xs text-amber-300 block mb-1">제목 초성 힌트</span><strong class="text-2xl font-black font-cinema tracking-wider">${currentQuizData.initials}</strong>`;
+                ttsAudioTrigger.classList.add("hidden");
+            } else if (tabType === "emoji") {
+                clueContent.innerHTML = `<span class="text-xs text-amber-300 block mb-1">상징 이모지 연상 힌트</span><span class="text-4xl filter drop-shadow-md tracking-widest">${currentQuizData.emojis}</span>`;
+                ttsAudioTrigger.classList.add("hidden");
+            } else if (tabType === "actors") {
+                clueContent.innerHTML = `<span class="text-xs text-amber-300 block mb-1">명품 출연 캐스팅 배우 목록</span><div class="flex flex-wrap justify-center gap-1.5 mt-1">${currentQuizData.actors.split(',').map(a => `<span class="bg-red-500/10 border border-red-500/20 text-red-300 text-xs font-bold px-2.5 py-1 rounded-full">${a.trim()}</span>`).join('')}</div>`;
+                ttsAudioTrigger.classList.add("hidden");
+            } else if (tabType === "plot") {
+                clueContent.innerHTML = `<span class="text-xs text-emerald-300 block mb-1.5">공식 줄거리 시놉시스</span><p class="text-slate-300 text-xs md:text-sm leading-relaxed text-justify px-2 font-normal">${currentQuizData.plot}</p>`;
+                
+                // Show Voice TTS button for drama synopsis reading
+                ttsAudioTrigger.classList.remove("hidden");
+            }
+        }
+
+        // Triggers TTS generation using gemini-2.5-flash-preview-tts
+        async function playPlotVoiceTTS() {
+            if (audioPlaySession) {
+                stopActiveAudio();
+                return;
+            }
+
+            ttsText.innerText = "전문 성우가 줄거리를 녹음하는 중...";
+            playTapSound();
+
+            const apiKeyValue = apiKeyInput.value.trim();
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKeyValue}`;
+            
+            const prompt = `Say in a highly dramatic, slightly suspenseful, and professional Korean broadcasting narrator's voice: ${currentQuizData.plot}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: "Zephyr" } // Rich/clear style
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            try {
+                const response = await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error("TTS limits");
+                
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioBase64 = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioBase64 && mimeType && mimeType.startsWith("audio/")) {
+                    const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)?.[1] || "24000", 10);
+                    const pcmData = base64ToArrayBuffer(audioBase64);
+                    const pcm16 = new Int16Array(pcmData);
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+
+                    audioPlaySession = new Audio(audioUrl);
+                    audioPlaySession.play();
+                    ttsText.innerText = "드라마틱 오디오 힌트 상영 중 (클릭 시 멈춤)";
+
+                    audioPlaySession.addEventListener("ended", () => {
+                        stopActiveAudio();
+                    });
+                } else {
+                    throw new Error("No binary data");
+                }
+
+            } catch (e) {
+                ttsText.innerText = "오디오 힌트 호출 지연 (웹 브라우저 재생으로 대체)";
+                // Dynamic Web Browser TTS Speech Synthesis fallback if the API is restricted/busy
+                try {
+                    const synth = window.speechSynthesis;
+                    if (synth) {
+                        const utterance = new SpeechSynthesisUtterance(currentQuizData.plot);
+                        utterance.lang = "ko-KR";
+                        utterance.rate = 0.95;
+                        synth.speak(utterance);
+                        ttsText.innerText = "로컬 음성 합성 장치로 줄거리 낭독 중";
+                        
+                        utterance.onend = () => {
+                            ttsText.innerText = "대표 줄거리를 스페셜 오디오 성우 목소리로 듣기";
+                            audioPlaySession = null;
+                        };
+                        audioPlaySession = { pause: () => synth.cancel() }; // mock interface for stop
+                    }
+                } catch (browserError) {
+                    ttsText.innerText = "오디오 재생이 원활하지 않습니다.";
+                }
+            }
+        }
+
+        function base64ToArrayBuffer(base64) {
+            const binaryString = window.atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcmData, sampleRate) {
+            const buffer = new ArrayBuffer(44 + pcmData.byteLength);
+            const view = new DataView(buffer);
+
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + pcmData.byteLength, true);
+            writeString(view, 8, 'WAVE');
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // Raw PCM
+            view.setUint16(22, 1, true); // Mono channel
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true); // Byte rate
+            view.setUint16(32, 2, true); // Align
+            view.setUint16(34, 16, true); // 16 Bits
+            writeString(view, 36, 'data');
+            view.setUint32(40, pcmData.byteLength, true);
+
+            const pcmView = new Int16Array(pcmData);
+            for (let i = 0; i < pcmView.length; i++) {
+                view.setInt16(44 + i * 2, pcmView[i], true);
+            }
+
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        // Normalize Korean titles by removing spacing, special brackets, and punctuation
+        function normalizeTitle(title) {
+            return title.replace(/[^가-힣0-9a-zA-Z]/g, "").toLowerCase().trim();
+        }
+
+        // Real-time keyboard autocomplete generator
+        function updateAutocomplete() {
+            const val = guessInput.value.trim();
+            autocompleteBox.innerHTML = "";
+
+            if (!val) {
+                autocompleteBox.classList.add("hidden");
+                return;
+            }
+
+            const matches = AUTOCOMPLETE_DB.filter(title => 
+                title.includes(val) || normalizeTitle(title).includes(normalizeTitle(val))
+            );
+
+            // De-duplicate array
+            const uniqueMatches = [...new Set(matches)].slice(0, 5);
+
+            if (uniqueMatches.length > 0) {
+                uniqueMatches.forEach(title => {
+                    const row = document.createElement("div");
+                    row.className = "px-4 py-3 text-xs text-slate-300 hover:bg-purple-900/30 cursor-pointer border-b border-purple-950/40 last:border-0 font-medium transition-all flex justify-between items-center";
+                    row.innerHTML = `
+                        <span>🍿 ${title}</span>
+                        <i class="fas fa-arrow-right text-[9px] text-purple-400"></i>
+                    `;
+                    row.addEventListener("click", () => {
+                        guessInput.value = title;
+                        autocompleteBox.classList.add("hidden");
+                        playTapSound();
+                    });
+                    autocompleteBox.appendChild(row);
+                });
+                autocompleteBox.classList.remove("hidden");
+            } else {
+                autocompleteBox.classList.add("hidden");
+            }
+        }
+
+        function setTerminalFeedback(text, type = "info") {
+            feedbackText.innerText = text;
+            terminalFeedback.className = "mt-3 px-2 text-xs transition-all flex items-start space-x-2 min-h-[20px]";
+            
+            const icon = terminalFeedback.querySelector("i");
+            icon.className = "fas mt-0.5 ";
+
+            if (type === "success") {
+                terminalFeedback.classList.add("text-emerald-400");
+                icon.classList.add("fa-check-circle", "text-emerald-400");
+            } else if (type === "error") {
+                terminalFeedback.classList.add("text-rose-400");
+                icon.classList.add("fa-exclamation-circle", "text-rose-400");
+            } else if (type === "warning") {
+                terminalFeedback.classList.add("text-amber-400");
+                icon.classList.add("fa-exclamation-triangle", "text-amber-400");
+            } else {
+                terminalFeedback.classList.add("text-slate-400");
+                icon.classList.add("fa-info-circle", "text-rose-400");
+            }
+        }
+
+        function checkUserAnswer() {
+            const rawGuess = guessInput.value.trim();
+            if (!rawGuess) {
+                setTerminalFeedback("드라마 제목을 입력 후 제출을 누르세요!", "warning");
+                playWrongSound();
+                return;
+            }
+
+            const cleanGuess = normalizeTitle(rawGuess);
+            const cleanAnswer = normalizeTitle(currentQuizData.title);
+
+            if (cleanGuess === cleanAnswer) {
+                // Correct answer!
+                playCorrectSound();
+                score += 100 + (streak * 20);
+                streak++;
+                updateStatsUI();
+                setTerminalFeedback("완벽한 정답입니다! 축하의 아트워크를 그려보세요.", "success");
+                showSuccessModal();
+            } else {
+                // Wrong answer
+                playWrongSound();
+                lives--;
+                streak = 0;
+                updateStatsUI();
+                setTerminalFeedback(`오답입니다! 다른 각도로 추리해보세요. (남은 목숨: ${lives})`, "error");
+
+                if (lives <= 0) {
+                    setTerminalFeedback(`게임 오버! 아쉬운 퇴장입니다. 정답은 [ ${currentQuizData.title} ] 이었습니다.`, "error");
+                    setTimeout(() => {
+                        alert(`🍿 게임이 완전히 종료되었습니다.\n최종 점수: ${score}점\n\n다시 도전해 보세요!`);
+                        initGame();
+                    }, 1500);
+                }
+            }
+            guessInput.value = "";
+            autocompleteBox.classList.add("hidden");
+        }
+
+        function showSuccessModal() {
+            correctAnswerReveal.innerText = `[ ${currentQuizData.title} ]`;
+            posterPreCreate.classList.remove("hidden");
+            posterLoader.classList.add("hidden");
+            posterRenderedContainer.classList.add("hidden");
+            successModal.classList.remove("hidden");
+            spawnCelebrationConfetti();
+        }
+
+        function hideSuccessModal() {
+            successModal.classList.add("hidden");
+        }
+
+        // Real-time custom poster production via Imagen
+        async function buildAIArtworkPoster() {
+            posterPreCreate.classList.add("hidden");
+            posterLoader.classList.remove("hidden");
+            playTapSound();
+
+            const apiKeyValue = apiKeyInput.value.trim();
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKeyValue}`;
+            
+            // Craft dynamic cinematic image prompt using active drama context
+            const prompt = `A highly dramatic, stunningly artistic cinematic theatrical movie poster for the popular Korean drama "${currentQuizData.title}". The artwork captures the key atmosphere described: "${currentQuizData.plot}". Masterpiece digital painting, theatrical spotlights, extremely detailed, premium poster layout, award-winning illustration style, no text, no captions.`;
+
+            const payload = {
+                instances: [{ prompt: prompt }],
+                parameters: { sampleCount: 1 }
+            };
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error("Imagen limits");
+                const result = await response.json();
+                const base64Bytes = result.predictions?.[0]?.bytesBase64Encoded;
+
+                if (base64Bytes) {
+                    posterImg.src = `data:image/png;base64,${base64Bytes}`;
+                    posterLoader.classList.add("hidden");
+                    posterRenderedContainer.classList.remove("hidden");
+                    playCorrectSound();
+                } else {
+                    throw new Error("No image data");
+                }
+            } catch (e) {
+                // Safe local styled fallback poster in case of API latency/quota
+                setTimeout(() => {
+                    posterImg.src = `https://placehold.co/400x600/180721/e11d48?text=${encodeURIComponent(currentQuizData.title)}+CINEMA`;
+                    posterLoader.classList.add("hidden");
+                    posterRenderedContainer.classList.remove("hidden");
+                    setTerminalFeedback("Imagen 4.0 통신 장애로 극장 한정판 빈티지 그래픽 포스터를 출력했습니다.", "warning");
+                }, 1500);
+            }
+        }
+
+        function spawnCelebrationConfetti() {
+            const container = document.getElementById("confetti-container");
+            container.innerHTML = "";
+            const colors = ["#f59e0b", "#ec4899", "#ef4444", "#10b981", "#3b82f6", "#8b5cf6"];
+            
+            for (let i = 0; i < 80; i++) {
+                const conf = document.createElement("div");
+                conf.style.position = "absolute";
+                conf.style.width = `${Math.random() * 8 + 6}px`;
+                conf.style.height = `${Math.random() * 5 + 4}px`;
+                conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                conf.style.left = `${Math.random() * 100}%`;
+                conf.style.top = `-5%`;
+                conf.style.borderRadius = "2px";
+                conf.style.transform = `rotate(${Math.random() * 360}deg)`;
+                
+                container.appendChild(conf);
+
+                conf.animate([
+                    { transform: `translateY(0) rotate(0deg) translateX(0)`, opacity: 1 },
+                    { transform: `translateY(105vh) rotate(${Math.random() * 800}deg) translateX(${Math.random() * 80 - 40}px)`, opacity: 0 }
+                ], {
+                    duration: (Math.random() * 2.5 + 1.5) * 1000,
+                    easing: "cubic-bezier(0.1, 0.8, 0.3, 1)",
+                    fill: "forwards"
+                });
+            }
+        }
+
+        // Clue selector bindings
+        document.getElementById("clue-consonant-btn").addEventListener("click", () => setClueTab("consonant"));
+        document.getElementById("clue-emoji-btn").addEventListener("click", () => setClueTab("emoji"));
+        document.getElementById("clue-actors-btn").addEventListener("click", () => setClueTab("actors"));
+        document.getElementById("clue-plot-btn").addEventListener("click", () => setClueTab("plot"));
+
+        ttsAudioTrigger.addEventListener("click", playPlotVoiceTTS);
+
+        // API mode configurations
+        setLocalBtn.addEventListener("click", () => {
+            isAiMode = false;
+            setLocalBtn.className = "py-2.5 px-3 rounded-xl font-bold text-xs transition-all bg-rose-700 text-white shadow-md flex items-center justify-center space-x-1";
+            setAiBtn.className = "py-2.5 px-3 rounded-xl font-bold text-xs transition-all text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1";
+            apiKeyContainer.classList.add("hidden");
+            aiModeStatus.classList.add("hidden");
+            playTapSound();
+            initGame();
+        });
+
+        setAiBtn.addEventListener("click", () => {
+            isAiMode = true;
+            setAiBtn.className = "py-2.5 px-3 rounded-xl font-bold text-xs transition-all bg-rose-700 text-white shadow-md flex items-center justify-center space-x-1";
+            setLocalBtn.className = "py-2.5 px-3 rounded-xl font-bold text-xs transition-all text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1";
+            apiKeyContainer.classList.remove("hidden");
+            aiModeStatus.classList.remove("hidden");
+            playTapSound();
+            initGame();
+        });
+
+        // Autocomplete typing events
+        guessInput.addEventListener("input", updateAutocomplete);
+        guessInput.addEventListener("focus", () => {
+            startAudioEngine();
+            updateAutocomplete();
+        });
+        guessInput.addEventListener("click", startAudioEngine);
+
+        // Hide predictive boxes on body click outside
+        document.addEventListener("click", (e) => {
+            if (e.target !== guessInput && e.target !== autocompleteBox) {
+                autocompleteBox.classList.add("hidden");
+            }
+        });
+
+        // Submission actions
+        guessSubmitBtn.addEventListener("click", checkUserAnswer);
+        guessInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                checkUserAnswer();
+            }
+        });
+
+        // Skip / Resign
+        skipRoundBtn.addEventListener("click", () => {
+            playTapSound();
+            if (confirm(`현재 라운드 정답인 [ ${currentQuizData.title} ] 스포일러를 감수하고 다음 단계로 스킵합니까?`)) {
+                currentQuizIndex++;
+                loadNextQuiz();
+            }
+        });
+
+        restartGameBtn.addEventListener("click", () => {
+            playTapSound();
+            if (confirm("현재 진행상황을 완전히 소거하고 처음부터 새 극장판 퀴즈를 관람하시겠습니까?")) {
+                initGame();
+            }
+        });
+
+        // Sound controller
+        soundToggleBtn.addEventListener("click", () => {
+            soundEnabled = !soundEnabled;
+            const icon = soundToggleBtn.querySelector("i");
+            if (soundEnabled) {
+                soundToggleBtn.className = "w-10 h-10 rounded-full bg-slate-900 border border-slate-800 hover:bg-slate-800 transition flex items-center justify-center text-amber-400";
+                icon.className = "fas fa-volume-up";
+                setTerminalFeedback("극장 음향 시스템이 활성화되었습니다.", "info");
+            } else {
+                soundToggleBtn.className = "w-10 h-10 rounded-full bg-slate-900 border border-slate-800 hover:bg-slate-800 transition flex items-center justify-center text-slate-500";
+                icon.className = "fas fa-volume-mute";
+                setTerminalFeedback("볼륨을 소거했습니다.", "info");
+            }
+        });
+
+        // Rule guides
+        rulesBtn.addEventListener("click", () => rulesModal.classList.remove("hidden"));
+        closeRulesBtn.addEventListener("click", () => rulesModal.classList.add("hidden"));
+        confirmRulesBtn.addEventListener("click", () => rulesModal.classList.add("hidden"));
+
+        // Success artwork production actions
+        createPosterBtn.addEventListener("click", buildAIArtworkPoster);
+        nextRoundBtn.addEventListener("click", () => {
+            currentQuizIndex++;
+            loadNextQuiz();
+        });
+
+        // Load complete trigger
+        window.onload = function() {
+            initGame();
+        };
+    </script>
+</body>
+</html>
